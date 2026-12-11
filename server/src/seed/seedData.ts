@@ -619,3 +619,52 @@ export async function seedDatabase(options: { reset?: boolean } = {}) {
   return { skipped: false };
 }
 
+const globalForSeed = globalThis as typeof globalThis & {
+  __smartInventorySeedChecked?: boolean;
+  __smartInventorySeedPromise?: Promise<{ seeded: boolean }> | null;
+};
+
+/**
+ * Safely seeds demo organizations and accounts once when connecting to a completely empty database.
+ * Concurrency-safe across simultaneous serverless cold starts.
+ */
+export async function ensureDemoSeeded(): Promise<{ seeded: boolean }> {
+  if (globalForSeed.__smartInventorySeedChecked) {
+    return { seeded: false };
+  }
+
+  if (!globalForSeed.__smartInventorySeedPromise) {
+    globalForSeed.__smartInventorySeedPromise = (async () => {
+      const [orgCount, userCount] = await Promise.all([
+        Organization.estimatedDocumentCount(),
+        User.estimatedDocumentCount(),
+      ]);
+
+      if (orgCount > 0 || userCount > 0) {
+        globalForSeed.__smartInventorySeedChecked = true;
+        return { seeded: false };
+      }
+
+      try {
+        const res = await seedDatabase({ reset: false });
+        globalForSeed.__smartInventorySeedChecked = true;
+        return { seeded: !res.skipped };
+      } catch (err) {
+        const duplicateKey =
+          typeof err === 'object' &&
+          err !== null &&
+          'code' in err &&
+          (err as { code?: number }).code === 11000;
+        if (duplicateKey) {
+          globalForSeed.__smartInventorySeedChecked = true;
+          return { seeded: false };
+        }
+        globalForSeed.__smartInventorySeedPromise = null;
+        throw err;
+      }
+    })();
+  }
+
+  return globalForSeed.__smartInventorySeedPromise;
+}
+

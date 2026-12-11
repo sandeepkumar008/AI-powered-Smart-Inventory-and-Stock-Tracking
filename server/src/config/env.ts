@@ -28,6 +28,10 @@ const envSchema = z.object({
   EMAIL_PROVIDER: z.enum(['console', 'webhook']).default('console'),
   EMAIL_FROM: z.string().default('alerts@smartinventory.local'),
   EMAIL_WEBHOOK_URL: z.string().optional().default(''),
+  AUTO_SEED_DEMO: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined ? process.env.VERCEL === '1' : v === 'true')),
   AI_PROVIDER: z.enum(['none', 'openai', 'gemini', 'anthropic']).default('none'),
   AI_API_KEY: z.string().optional().default(''),
   AI_MODEL: z.string().optional().default(''),
@@ -37,7 +41,22 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 });
 
-const parsed = envSchema.parse(process.env);
+export function getConfiguredMongoUri(): string | undefined {
+  if (process.env.MONGODB_URI) return process.env.MONGODB_URI;
+  for (const key of ['MONGODB_ATLAS_URI', 'MONGO_URI', 'DATABASE_URL'] as const) {
+    const val = process.env[key];
+    if (val && (val.startsWith('mongodb://') || val.startsWith('mongodb+srv://'))) {
+      return val;
+    }
+  }
+  return undefined;
+}
+
+const configuredMongoUri = getConfiguredMongoUri();
+const parsed = envSchema.parse({
+  ...process.env,
+  ...(configuredMongoUri ? { MONGODB_URI: configuredMongoUri } : {}),
+});
 
 if (parsed.NODE_ENV === 'production') {
   if (

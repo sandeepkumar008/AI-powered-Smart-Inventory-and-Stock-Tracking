@@ -1,5 +1,7 @@
 import { createApp } from '../server/dist/app.js';
 import { connectDB } from '../server/dist/config/db.js';
+import { env, getConfiguredMongoUri } from '../server/dist/config/env.js';
+import { ensureDemoSeeded } from '../server/dist/seed/seedData.js';
 
 let cachedApp = null;
 
@@ -31,7 +33,7 @@ export default async function handler(req, res) {
   normalizeVercelUrl(req);
   const isHealthCheck = req.url === '/api/health' || Boolean(req.url?.startsWith('/api/health?'));
 
-  if (process.env.VERCEL && !process.env.MONGODB_URI) {
+  if (process.env.VERCEL && !getConfiguredMongoUri()) {
     return sendJsonError(
       res,
       503,
@@ -55,6 +57,17 @@ export default async function handler(req, res) {
       'Unable to connect to MongoDB. Verify MONGODB_URI and Atlas network access settings.',
       isHealthCheck ? { status: 'degraded', service: 'smart-inventory-api', database: 'disconnected' } : {}
     );
+  }
+
+  if (env.AUTO_SEED_DEMO) {
+    try {
+      await ensureDemoSeeded();
+    } catch (seedErr) {
+      console.error(
+        'Automatic demo database seeding failed:',
+        seedErr instanceof Error ? seedErr.message : seedErr
+      );
+    }
   }
 
   if (!cachedApp) {
