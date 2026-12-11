@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+}
+
+/* High-contrast accessible focus ring */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+}
+
+/* Skip link utility */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.75rem 1rem;
+  background: #0f172a;
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 0.5rem;
+}
+.skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+}
+
+/* Native <dialog> scroll containment & backdrop styling */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.875rem;
+  padding: 0;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 20px 50px -12px rgb(15 23 42 / 0.25);
+  max-width: min(94vw, 44rem);
+  max-height: 90dvh;
+}
+
+dialog.dialog-wide:modal {
+  max-width: min(95vw, 60rem);
+}
+
+dialog.dialog-drawer:modal {
+  margin: 0;
+  max-width: min(85vw, 19rem);
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  border: none;
+  border-right: 1px solid #e2e8f0;
+}
+
+dialog::backdrop {
+  background: rgb(15 23 42 / 0.52);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Responsive accessible table container */
+.table-wrapper {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+

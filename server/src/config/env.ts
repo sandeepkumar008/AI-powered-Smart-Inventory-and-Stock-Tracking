@@ -1,0 +1,56 @@
+import dotenv from 'dotenv';
+import path from 'node:path';
+import { z } from 'zod';
+
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
+
+const DEV_ACCESS_DEFAULT = 'dev-only-change-me-access-secret-min-32-chars-123456';
+const DEV_REFRESH_DEFAULT = 'dev-only-change-me-refresh-secret-min-32-chars-654321';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  CLIENT_URL: z.string().default('http://localhost:5173'),
+  MONGODB_URI: z.string().default('mongodb://127.0.0.1:27017/smart_inventory'),
+  JWT_ACCESS_SECRET: z.string().min(16).default(DEV_ACCESS_DEFAULT),
+  JWT_REFRESH_SECRET: z.string().min(16).default(DEV_REFRESH_DEFAULT),
+  JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
+  JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+  COOKIE_SECURE: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+  BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(14).default(10),
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(500),
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(40),
+  EMAIL_PROVIDER: z.enum(['console', 'webhook']).default('console'),
+  EMAIL_FROM: z.string().default('alerts@smartinventory.local'),
+  EMAIL_WEBHOOK_URL: z.string().optional().default(''),
+  AI_PROVIDER: z.enum(['none', 'openai', 'gemini', 'anthropic']).default('none'),
+  AI_API_KEY: z.string().optional().default(''),
+  AI_MODEL: z.string().optional().default(''),
+  AI_BASE_URL: z.string().optional().default(''),
+  AI_MAX_CALLS_PER_ORG_DAY: z.coerce.number().int().min(1).max(10000).default(100),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
+  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+});
+
+const parsed = envSchema.parse(process.env);
+
+if (parsed.NODE_ENV === 'production') {
+  if (
+    parsed.JWT_ACCESS_SECRET === DEV_ACCESS_DEFAULT ||
+    parsed.JWT_REFRESH_SECRET === DEV_REFRESH_DEFAULT ||
+    parsed.JWT_ACCESS_SECRET.length < 32 ||
+    parsed.JWT_REFRESH_SECRET.length < 32
+  ) {
+    throw new Error(
+      'Production environment requires secure non-default JWT_ACCESS_SECRET and JWT_REFRESH_SECRET (>= 32 characters).'
+    );
+  }
+}
+
+export const env = parsed;
+

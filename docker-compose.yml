@@ -1,0 +1,59 @@
+services:
+  mongo:
+    image: mongo:8
+    container_name: smart-inventory-mongo
+    command: ['--replSet', 'rs0', '--bind_ip_all']
+    ports:
+      - '27017:27017'
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: |
+        mongosh --quiet --eval "
+          try {
+            rs.status().ok
+          } catch (e) {
+            rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }).ok
+          }
+        "
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: smart-inventory-api
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - '4000:4000'
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      CLIENT_URL: http://localhost:5173
+      MONGODB_URI: mongodb://mongo:27017/smart_inventory?replicaSet=rs0
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-this-docker-access-secret-minimum-32-characters-1234}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-this-docker-refresh-secret-minimum-32-characters-5678}
+      COOKIE_SECURE: 'false'
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      AI_PROVIDER: ${AI_PROVIDER:-none}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+
+  client:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    container_name: smart-inventory-web
+    depends_on:
+      - server
+    ports:
+      - '5173:80'
+
+volumes:
+  mongo_data:
+
