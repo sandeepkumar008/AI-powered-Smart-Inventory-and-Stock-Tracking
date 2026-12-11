@@ -15,9 +15,48 @@ function normalizeVercelUrl(req) {
   }
 }
 
+function sendJsonError(res, status, code, message, extra = {}) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(
+    JSON.stringify({
+      ok: false,
+      ...extra,
+      error: { code, message },
+    })
+  );
+}
+
 export default async function handler(req, res) {
   normalizeVercelUrl(req);
-  await connectDB();
+  const isHealthCheck = req.url === '/api/health' || Boolean(req.url?.startsWith('/api/health?'));
+
+  if (process.env.VERCEL && !process.env.MONGODB_URI) {
+    return sendJsonError(
+      res,
+      503,
+      'DATABASE_NOT_CONFIGURED',
+      'MONGODB_URI is not configured in Vercel Environment Variables. Add a MongoDB Atlas connection string to enable API and database operations.',
+      isHealthCheck ? { status: 'degraded', service: 'smart-inventory-api', database: 'unconfigured' } : {}
+    );
+  }
+
+  try {
+    await connectDB();
+  } catch (err) {
+    console.error(
+      'MongoDB connection failed in Vercel serverless handler:',
+      err instanceof Error ? err.message : err
+    );
+    return sendJsonError(
+      res,
+      503,
+      'DATABASE_UNAVAILABLE',
+      'Unable to connect to MongoDB. Verify MONGODB_URI and Atlas network access settings.',
+      isHealthCheck ? { status: 'degraded', service: 'smart-inventory-api', database: 'disconnected' } : {}
+    );
+  }
+
   if (!cachedApp) {
     cachedApp = createApp();
   }
