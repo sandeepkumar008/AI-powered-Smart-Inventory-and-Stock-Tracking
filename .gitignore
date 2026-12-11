@@ -10,4 +10,5 @@ coverage/
 scratch/
 tmp/
 .vitest-mongo/
+*.tsbuildinfo
 

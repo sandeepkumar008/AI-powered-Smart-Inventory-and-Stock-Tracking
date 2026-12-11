@@ -64,6 +64,24 @@ To seed the Docker database once running:
 docker compose exec server node server/dist/seed/runSeed.js
 ```
 
+## Deploy on Vercel
+
+The repository includes [vercel.json](vercel.json) and the serverless Express entrypoint [api/index.mjs](api/index.mjs) so both the Vite React frontend and `/api/*` REST API deploy together in a single Vercel project:
+
+1. Create a cloud MongoDB cluster (for example **MongoDB Atlas** free M0 tier) and allow network access (`0.0.0.0/0` or Vercel egress) with a database user.
+2. In the **Vercel App** (`https://vercel.com/new`), import the GitHub repository `sandeepkumar008/AI-powered-Smart-Inventory-and-Stock-Tracking` leaving the **Root Directory** as `.` (repo root).
+3. Add these **Environment Variables** in Vercel Project Settings:
+   - `MONGODB_URI`: your `mongodb+srv://...` connection string
+   - `JWT_ACCESS_SECRET`: random secret (>= 32 characters)
+   - `JWT_REFRESH_SECRET`: separate random secret (>= 32 characters)
+   - `COOKIE_SECURE`: `true`
+   - Optional AI enrichment: `AI_PROVIDER` (`none` | `openai` | `gemini` | `anthropic`), `AI_API_KEY`, `AI_MODEL`
+4. Click **Deploy**.
+5. Seed your MongoDB Atlas database once from your local machine:
+   ```bash
+   MONGODB_URI="mongodb+srv://..." npm run seed
+   ```
+
 ## Demo Accounts
 
 All seeded users share password: `Password123!`

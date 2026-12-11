@@ -1,4 +1,4 @@
-import { Router, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import {
   forgotPasswordSchema,
@@ -33,21 +33,25 @@ export const authRouter = Router();
 
 const REFRESH_COOKIE = 'si_refresh';
 
-function setRefreshCookie(res: Response, token: string, expiresAt: Date) {
+function isHttpsRequest(req: Request): boolean {
+  return env.COOKIE_SECURE || req.secure || req.headers['x-forwarded-proto'] === 'https';
+}
+
+function setRefreshCookie(req: Request, res: Response, token: string, expiresAt: Date) {
   res.cookie(REFRESH_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: env.COOKIE_SECURE,
+    secure: isHttpsRequest(req),
     path: '/api/auth',
     expires: expiresAt,
   });
 }
 
-function clearRefreshCookie(res: Response) {
+function clearRefreshCookie(req: Request, res: Response) {
   res.clearCookie(REFRESH_COOKIE, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: env.COOKIE_SECURE,
+    secure: isHttpsRequest(req),
     path: '/api/auth',
   });
 }
@@ -61,7 +65,7 @@ authRouter.post(
       userAgent: req.get('user-agent'),
       ip: req.ip,
     });
-    setRefreshCookie(res, result.refreshToken, result.expiresAt);
+    setRefreshCookie(req, res, result.refreshToken, result.expiresAt);
     return ok(
       res,
       {
@@ -83,7 +87,7 @@ authRouter.post(
       userAgent: req.get('user-agent'),
       ip: req.ip,
     });
-    setRefreshCookie(res, result.refreshToken, result.expiresAt);
+    setRefreshCookie(req, res, result.refreshToken, result.expiresAt);
     return ok(res, {
       user: result.user,
       organizations: result.organizations,
@@ -101,7 +105,7 @@ authRouter.post(
       userAgent: req.get('user-agent'),
       ip: req.ip,
     });
-    setRefreshCookie(res, result.refreshToken, result.expiresAt);
+    setRefreshCookie(req, res, result.refreshToken, result.expiresAt);
     return ok(res, {
       user: result.user,
       organizations: result.organizations,
@@ -115,7 +119,7 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const rawRefresh = req.cookies?.[REFRESH_COOKIE] || req.body?.refreshToken;
     await revokeRefreshSession(rawRefresh);
-    clearRefreshCookie(res);
+    clearRefreshCookie(req, res);
     return ok(res, { signedOut: true });
   })
 );
@@ -136,7 +140,7 @@ authRouter.post(
   validate({ body: resetPasswordSchema }),
   asyncHandler(async (req, res) => {
     const result = await resetUserPassword(req.body.token, req.body.password);
-    clearRefreshCookie(res);
+    clearRefreshCookie(req, res);
     return ok(res, result);
   })
 );

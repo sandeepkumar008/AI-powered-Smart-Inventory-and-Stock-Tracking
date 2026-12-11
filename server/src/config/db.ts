@@ -4,6 +4,10 @@ import { logger } from './logger.js';
 
 let transactionsSupported = false;
 
+const globalForMongo = globalThis as typeof globalThis & {
+  __smartInventoryMongoPromise?: Promise<typeof mongoose> | null;
+};
+
 export function isTransactionSupported(): boolean {
   return transactionsSupported;
 }
@@ -29,17 +33,32 @@ export async function detectTransactionSupport(): Promise<boolean> {
 }
 
 export async function connectDB(uri = env.MONGODB_URI): Promise<typeof mongoose> {
-  mongoose.set('strictQuery', true);
-  const conn = await mongoose.connect(uri, {
-    maxPoolSize: 20,
-    serverSelectionTimeoutMS: 10000,
-  });
-  await detectTransactionSupport();
-  return conn;
+  if (mongoose.connection.readyState === 1) {
+    return mongoose;
+  }
+
+  if (!globalForMongo.__smartInventoryMongoPromise) {
+    mongoose.set('strictQuery', true);
+    globalForMongo.__smartInventoryMongoPromise = mongoose
+      .connect(uri, {
+        maxPoolSize: 10,
+        serverSelectionTimeoutMS: 10000,
+      })
+      .then(async (conn) => {
+        await detectTransactionSupport();
+        return conn;
+      })
+      .catch((err) => {
+        globalForMongo.__smartInventoryMongoPromise = null;
+        throw err;
+      });
+  }
+
+  return globalForMongo.__smartInventoryMongoPromise;
 }
 
 export async function disconnectDB(): Promise<void> {
+  globalForMongo.__smartInventoryMongoPromise = null;
   await mongoose.disconnect();
   transactionsSupported = false;
 }
-

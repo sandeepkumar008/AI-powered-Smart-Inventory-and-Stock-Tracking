@@ -23,11 +23,29 @@ import { supplierRouter } from './routes/supplierRoutes.js';
 export function createApp() {
   const app = express();
 
+  const allowedOrigins = new Set(
+    env.CLIENT_URL.split(',')
+      .map((o) => o.trim())
+      .filter(Boolean)
+  );
+  for (const host of [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ]) {
+    if (host) allowedOrigins.add(`https://${host}`);
+  }
+
   app.set('trust proxy', 1);
   app.use(helmet());
   app.use(
     cors({
-      origin: env.CLIENT_URL.split(',').map((o) => o.trim()),
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.has(origin)) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      },
       credentials: true,
     })
   );
