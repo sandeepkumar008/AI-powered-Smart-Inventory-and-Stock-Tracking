@@ -1,4 +1,4 @@
-import { env } from './env.js';
+import { env, redactMongoCredentials } from './env.js';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -10,16 +10,21 @@ const LEVELS: Record<LogLevel, number> = {
 };
 
 const SENSITIVE_KEY_PATTERN =
-  /pass(word)?|secret|token|authorization|cookie|api[-_]?key|mfa|reset/i;
+  /pass(word)?|secret|token|authorization|cookie|api[-_]?key|mfa|reset|mongodb[-_]?uri|mongo[-_]?uri|connection[-_]?string/i;
 
 function sanitize(value: unknown, depth = 0): unknown {
   if (depth > 5) return '[Truncated]';
   if (value === null || value === undefined) return value;
+  if (typeof value === 'string') {
+    return redactMongoCredentials(value);
+  }
   if (value instanceof Error) {
     return {
       name: value.name,
-      message: value.message,
-      ...(env.NODE_ENV !== 'production' ? { stack: value.stack } : {}),
+      message: redactMongoCredentials(value.message),
+      ...(env.NODE_ENV !== 'production' && value.stack
+        ? { stack: redactMongoCredentials(value.stack) }
+        : {}),
     };
   }
   if (Array.isArray(value)) {

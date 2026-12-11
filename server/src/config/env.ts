@@ -41,22 +41,75 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 });
 
+export function sanitizeMongoUri(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  let trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2)
+  ) {
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+  return trimmed || undefined;
+}
+
 export function getConfiguredMongoUri(): string | undefined {
-  if (process.env.MONGODB_URI) return process.env.MONGODB_URI;
+  const direct = sanitizeMongoUri(process.env.MONGODB_URI);
+  if (direct) return direct;
   for (const key of ['MONGODB_ATLAS_URI', 'MONGO_URI', 'DATABASE_URL'] as const) {
-    const val = process.env[key];
-    if (val && (val.startsWith('mongodb://') || val.startsWith('mongodb+srv://'))) {
-      return val;
+    const candidate = sanitizeMongoUri(process.env[key]);
+    if (candidate && (candidate.startsWith('mongodb://') || candidate.startsWith('mongodb+srv://'))) {
+      return candidate;
     }
   }
   return undefined;
 }
 
+export type MongoUriValidationResult =
+  | { valid: true; uri: string }
+  | { valid: false; code: 'DATABASE_NOT_CONFIGURED' | 'INVALID_MONGODB_URI'; message: string };
+
+export function validateMongoUri(uri?: string): MongoUriValidationResult {
+  const clean = sanitizeMongoUri(uri);
+  if (!clean) {
+    return {
+      valid: false,
+      code: 'DATABASE_NOT_CONFIGURED',
+      message:
+        'MONGODB_URI is not configured in Vercel Environment Variables. Add a MongoDB Atlas connection string to enable API and database operations.',
+    };
+  }
+  if (!clean.startsWith('mongodb://') && !clean.startsWith('mongodb+srv://')) {
+    return {
+      valid: false,
+      code: 'INVALID_MONGODB_URI',
+      message:
+        'MONGODB_URI is invalid. Use a MongoDB connection string starting with mongodb:// or mongodb+srv://.',
+    };
+  }
+  if (/<(db_)?user(name)?|<(db_)?password>|your[-_]?password|<cluster([-_]?host|-?url)?>/i.test(clean)) {
+    return {
+      valid: false,
+      code: 'INVALID_MONGODB_URI',
+      message:
+        'MONGODB_URI still contains placeholder values (such as <user>, <password>, or <cluster>). Replace them with your real MongoDB Atlas credentials.',
+    };
+  }
+  return { valid: true, uri: clean };
+}
+
+export function redactMongoCredentials(input: string): string {
+  return input.replace(/(mongodb(?:\+srv)?:\/\/)([^@\s/]+)@/gi, '$1***:***@');
+}
+
 const configuredMongoUri = getConfiguredMongoUri();
-const parsed = envSchema.parse({
-  ...process.env,
-  ...(configuredMongoUri ? { MONGODB_URI: configuredMongoUri } : {}),
-});
+const normalizedProcessEnv = { ...process.env };
+if (configuredMongoUri) {
+  normalizedProcessEnv.MONGODB_URI = configuredMongoUri;
+} else {
+  delete normalizedProcessEnv.MONGODB_URI;
+}
+const parsed = envSchema.parse(normalizedProcessEnv);
 
 if (parsed.NODE_ENV === 'production') {
   if (

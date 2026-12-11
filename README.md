@@ -66,21 +66,51 @@ docker compose exec server node server/dist/seed/runSeed.js
 
 ## Deploy on Vercel
 
-The repository includes [vercel.json](vercel.json) and the serverless Express entrypoint [api/index.mjs](api/index.mjs) so both the Vite React frontend and `/api/*` REST API deploy together in a single Vercel project:
+The repository includes [vercel.json](vercel.json) and the serverless Express entrypoint [api/index.mjs](api/index.mjs), which serves the Vite React SPA from `client/dist` and routes all `/api/*` requests through Express with cached MongoDB connection reuse (`globalThis`) and safe credential-redacted error responses.
 
-1. Create a cloud MongoDB cluster (for example **MongoDB Atlas** free M0 tier) and allow network access (`0.0.0.0/0` or Vercel egress) with a database user.
-2. In the **Vercel App** (`https://vercel.com/new`), import the GitHub repository `sandeepkumar008/AI-powered-Smart-Inventory-and-Stock-Tracking` leaving the **Root Directory** as `.` (repo root).
-3. Add these **Environment Variables** in Vercel Project Settings:
-   - `MONGODB_URI`: your `mongodb+srv://...` connection string
-   - `JWT_ACCESS_SECRET`: random secret (>= 32 characters)
-   - `JWT_REFRESH_SECRET`: separate random secret (>= 32 characters)
-   - `COOKIE_SECURE`: `true`
-   - Optional AI enrichment: `AI_PROVIDER` (`none` | `openai` | `gemini` | `anthropic`), `AI_API_KEY`, `AI_MODEL`
-4. Click **Deploy**.
-5. Seed your MongoDB Atlas database once from your local machine:
-   ```bash
-   MONGODB_URI="mongodb+srv://..." npm run seed
+### 1. Prepare a Cloud MongoDB Database (MongoDB Atlas)
+
+1. Create a MongoDB Atlas cluster (the free **M0** tier works) and create a database user with read/write permissions.
+   - If your password contains special characters (`@`, `:`, `/`, `#`, `?`, `%`), URL-encode them before placing them in the URI.
+2. Under **Security -> Network Access** in MongoDB Atlas, add IP access **`0.0.0.0/0`** (required because Vercel Serverless Functions use dynamic outbound IPs).
+3. Copy your driver connection string (placeholder format only):
+   ```text
+   mongodb+srv://<db_user>:<db_password>@<cluster-host>/smart_inventory?retryWrites=true&w=majority
    ```
+   *(Vercel Marketplace MongoDB Atlas integration can also provision and sync `MONGODB_URI` automatically.)*
+
+### 2. Configure Vercel Environment Variables (Preview & Production)
+
+Import the repository in Vercel leaving the **Root Directory** as `.` (repo root), then open **Vercel Dashboard -> Project -> Settings -> Environment Variables** and add these variables for **both Production and Preview**:
+
+| Variable | Value / Placeholder | Notes |
+|---|---|---|
+| `MONGODB_URI` | `mongodb+srv://<db_user>:<db_password>@<cluster-host>/smart_inventory?retryWrites=true&w=majority` | Mark as **Sensitive**; never expose via `VITE_*` |
+| `JWT_ACCESS_SECRET` | `<random-secret-min-32-chars>` | Mark as **Sensitive** (required in production) |
+| `JWT_REFRESH_SECRET` | `<separate-random-secret-min-32-chars>` | Mark as **Sensitive** (required in production) |
+| `COOKIE_SECURE` | `true` | Enables `Secure` refresh cookies over HTTPS |
+| `CLIENT_URL` | `https://<your-vercel-domain>` | Production URL (Vercel deployment/branch origins are also allowed) |
+| `AI_PROVIDER` | `none` | Or `openai` / `gemini` / `anthropic` with `AI_API_KEY` and `AI_MODEL` |
+| `AUTO_SEED_DEMO` | `true` *(optional; defaults to `true` on Vercel)* | Auto-seeds demo orgs/accounts only if DB has 0 orgs and 0 users; set `false` to disable |
+
+### 3. Deploy / Redeploy & Seed Verification
+
+1. After adding or updating environment variables in Vercel Dashboard, trigger a **Redeploy** from the **Deployments** tab so serverless functions pick up the new values.
+2. When connecting to an empty Atlas database with `AUTO_SEED_DEMO=true` (default on Vercel), the first request to `/api/health` or `/api/auth/signin` seeds the demo organizations and accounts automatically. You can also seed manually from your machine using placeholders:
+   ```powershell
+   # PowerShell
+   $env:MONGODB_URI="mongodb+srv://<db_user>:<db_password>@<cluster-host>/smart_inventory?retryWrites=true&w=majority"; npm run seed
+   ```
+   ```bash
+   # Bash / macOS / Linux
+   MONGODB_URI="mongodb+srv://<db_user>:<db_password>@<cluster-host>/smart_inventory?retryWrites=true&w=majority" npm run seed
+   ```
+
+### Troubleshooting Vercel Database Errors
+
+- `DATABASE_NOT_CONFIGURED` (`503`): `MONGODB_URI` is missing in the active Vercel environment (**Production** or **Preview**). Add it in Project Settings and redeploy.
+- `INVALID_MONGODB_URI` (`503`): `MONGODB_URI` does not start with `mongodb://` / `mongodb+srv://` or still contains `<...>` placeholder tokens.
+- `DATABASE_UNAVAILABLE` (`503`): MongoDB rejected the connection or timed out. Verify your database username/password, URL encoding, and that Atlas **Network Access** permits `0.0.0.0/0`.
 
 ## Demo Accounts
 

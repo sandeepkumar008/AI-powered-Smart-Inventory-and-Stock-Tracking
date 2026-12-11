@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { env } from './env.js';
+import { env, redactMongoCredentials, validateMongoUri } from './env.js';
 import { logger } from './logger.js';
 
 let transactionsSupported = false;
@@ -37,10 +37,15 @@ export async function connectDB(uri = env.MONGODB_URI): Promise<typeof mongoose>
     return mongoose;
   }
 
+  const checked = validateMongoUri(uri);
+  if (!checked.valid) {
+    throw new Error(checked.message);
+  }
+
   if (!globalForMongo.__smartInventoryMongoPromise) {
     mongoose.set('strictQuery', true);
     globalForMongo.__smartInventoryMongoPromise = mongoose
-      .connect(uri, {
+      .connect(checked.uri, {
         maxPoolSize: 10,
         serverSelectionTimeoutMS: 10000,
       })
@@ -50,6 +55,9 @@ export async function connectDB(uri = env.MONGODB_URI): Promise<typeof mongoose>
       })
       .catch((err) => {
         globalForMongo.__smartInventoryMongoPromise = null;
+        if (err instanceof Error) {
+          err.message = redactMongoCredentials(err.message);
+        }
         throw err;
       });
   }
